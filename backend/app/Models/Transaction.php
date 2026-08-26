@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
  * 
  * @property int $id
  * @property int $member_id 会员ID
+ * @property int $booking_id 关联预约ID
  * @property string $type 交易类型
  * @property float $amount 交易金额
  * @property string $description 描述
@@ -20,6 +21,7 @@ class Transaction extends Model
 
     protected $fillable = [
         'member_id',
+        'booking_id',
         'type',
         'amount',
         'description',
@@ -27,6 +29,7 @@ class Transaction extends Model
 
     protected $casts = [
         'member_id' => 'integer',
+        'booking_id' => 'integer',
         'amount' => 'decimal:2',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
@@ -38,6 +41,14 @@ class Transaction extends Model
     public function member()
     {
         return $this->belongsTo(Member::class);
+    }
+
+    /**
+     * 获取交易关联的预约
+     */
+    public function booking()
+    {
+        return $this->belongsTo(Booking::class);
     }
 
     /**

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Exceptions\BookingPriceUnresolvedException;
+use App\Models\BookingPriceReview;
 use App\Services\BookingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -119,6 +121,75 @@ class BookingController extends Controller
                 'success' => true,
                 'data' => $booking,
                 'message' => '预约已取消，费用已退回',
+            ]);
+        } catch (BookingPriceUnresolvedException $e) {
+            // 成交价无法自动确认：不阻塞，返回待人工处理信息，引导补录成交价
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'data' => [
+                    'requires_manual_review' => true,
+                    'review' => $e->review,
+                ],
+            ], 409);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * 获取待人工处理的成交价补录记录
+     */
+    public function priceReviews(): JsonResponse
+    {
+        $reviews = BookingPriceReview::with(['booking.member:id,name,phone', 'booking.course:id,name,price'])
+            ->where('status', BookingPriceReview::STATUS_PENDING)
+            ->orderBy('id')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $reviews,
+            'message' => '获取成功',
+        ]);
+    }
+
+    /**
+     * 人工确认成交价并取消预约（含退款）
+     */
+    public function resolveAndCancel(Request $request, int $id): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'price' => 'required|numeric|min:0',
+            'operator' => 'nullable|string|max:100',
+            'transaction_id' => 'nullable|integer|exists:transactions,id',
+        ], [
+            'price.required' => '请填写确认的成交价',
+            'price.numeric' => '成交价必须为数字',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        try {
+            $booking = $this->bookingService->resolvePriceAndCancel(
+                $id,
+                (float) $request->price,
+                $request->operator,
+                $request->transaction_id !== null ? (int) $request->transaction_id : null
+            );
+
+            return response()->json([
+                'success' => true,
+                'data' => $booking,
+                'message' => '已按确认成交价完成退款并取消预约',
             ]);
         } catch (\Exception $e) {
             return response()->json([
