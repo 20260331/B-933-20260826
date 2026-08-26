@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $member_id 会员ID
  * @property int $course_id 课程ID
  * @property string $status 预约状态
+ * @property float $price 成交价格（预约时的课程价格）
  * @property string $booked_at 预约时间
  */
 class Booking extends Model
@@ -22,12 +23,14 @@ class Booking extends Model
         'member_id',
         'course_id',
         'status',
+        'price',
         'booked_at',
     ];
 
     protected $casts = [
         'member_id' => 'integer',
         'course_id' => 'integer',
+        'price' => 'decimal:2',
         'booked_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',

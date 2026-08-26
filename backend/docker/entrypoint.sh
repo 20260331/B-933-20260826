@@ -24,10 +24,16 @@ fi
 echo "✅ Database is ready!"
 
 echo "🔄 Running migrations..."
-php artisan migrate --force || true
+if ! php artisan migrate --force; then
+    echo "❌ Migration failed, aborting startup"
+    exit 1
+fi
 
 echo "🌱 Seeding database..."
-php artisan db:seed --force || true
+if ! php artisan db:seed --force; then
+    echo "❌ Seeding failed, aborting startup"
+    exit 1
+fi
 
 echo "✅ Application is ready!"
 

@@ -243,6 +243,47 @@
 
 ---
 
+## 数据一致性问题修复（2026-08-25 迭代）
+
+### 修复内容
+
+**问题一：课程容量可被修改为低于已确认预约人数**
+- `CourseService::updateCourse` 改为 `DB::transaction` + `lockForUpdate` 行锁，更新前校验新容量不得低于已确认预约数，否则抛异常回滚，课程数据完全不变
+- `CourseController::update` 业务校验失败返回 400（响应结构 `success/data/message` 保持不变）
+
+**问题二：取消预约退款受课程调价影响**
+- 新增迁移 `2026_08_25_000001_add_price_to_bookings_table.php`：`bookings` 表增加 `price`（成交价格）字段；使用查询构造器按预约对应课程价格回填历史数据后，将字段约束为**不可为空**（未使用 DB::statement / 原生 SQL）
+- `Booking` 模型补充 `price` 的 fillable 与 `decimal:2` cast
+- `BookingService::createBooking` 预约时保存成交价；`cancelBooking` **严格使用 `bookings.price`** 退款并记录退款交易，无任何回退逻辑，后续调价不影响历史预约退款
+
+### 修改文件清单
+
+| 文件 | 变更 |
+|------|------|
+| `backend/database/migrations/2026_08_25_000001_add_price_to_bookings_table.php` | 新增：price 字段（非空）+ 查询构造器回填历史数据 |
+| `backend/app/Models/Booking.php` | price 加入 fillable/casts |
+| `backend/app/Services/BookingService.php` | 预约存成交价；取消严格按成交价退款 |
+| `backend/app/Services/CourseService.php` | 更新课程事务化 + 容量下限校验 |
+| `backend/app/Http/Controllers/Api/CourseController.php` | 更新失败业务错误返回 400 |
+| `backend/database/seeders/BookingSeeder.php` | 预约种子补充与对应课程一致的成交价（price 非空字段） |
+| `backend/docker/entrypoint.sh` | migrate/db:seed 失败即退出非零，不再吞错后误报"应用就绪" |
+| `backend/phpunit.xml`、`backend/tests/TestCase.php`、`backend/tests/Feature/DataConsistencyTest.php`、`backend/tests/Feature/DatabaseSeederTest.php` | 新增自动化测试 |
+
+### 自动化验证结果
+
+执行 `vendor/bin/phpunit`：**6 个测试、27 个断言，全部通过（OK）**
+
+| 场景 | 验证点 | 结果 |
+|------|--------|------|
+| 缩容失败且数据不变 | 已确认 2 人时 PUT 缩容到 1（同时改名/调价 999）返回 400；数据库中容量/名称/价格全部保持原值；容量改为等于已确认数（2）允许成功 | ✅ |
+| 调价后按成交价退款 | 100 元预约（成交价已存）→ 调价到 150 → 取消：余额精确恢复（+100 而非 +150），退款交易金额=100.00，描述为"取消预约退款" | ✅ |
+| 余额与交易流水一致 | 多会员多操作后逐笔核算：余额 == 初始余额 ± 交易流水；取消后再次预约按新价 150 成交且流水一致 | ✅ |
+| 成交价非空约束 | 直接向 bookings 插入 price=null 被数据库拒绝（QueryException） | ✅ |
+| 迁移后执行 Seeder | `migrate:fresh --seed` 退出码为 0，members/courses/bookings/transactions 均写入种子数据 | ✅ |
+| 种子预约成交价一致 | 种子 bookings 无空 price，且每条预约 price 与对应课程价格一致 | ✅ |
+
+---
+
 ## 总评
 
 | 评分维度 | 得分 | 说明 |
