@@ -55,4 +55,12 @@ class Transaction extends Model
     {
         return $this->type === 'consume';
     }
+
+    /**
+     * 检查是否为退款
+     */
+    public function isRefund(): bool
+    {
+        return $this->type === 'refund';
+    }
 }

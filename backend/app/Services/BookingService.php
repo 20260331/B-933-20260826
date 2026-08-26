@@ -81,11 +81,12 @@ class BookingService
                 'description' => "预约课程：{$course->name}",
             ]);
 
-            // 创建预约记录
+            // 创建预约记录（保存实际成交价格）
             $booking = Booking::create([
                 'member_id' => $memberId,
                 'course_id' => $courseId,
                 'status' => 'confirmed',
+                'price_paid' => $course->price,
                 'booked_at' => now(),
             ]);
 
@@ -93,7 +94,7 @@ class BookingService
                 'booking_id' => $booking->id,
                 'member_id' => $memberId,
                 'course_id' => $courseId,
-                'price' => $course->price,
+                'price_paid' => $course->price,
             ]);
 
             return $booking->load(['member', 'course']);
@@ -115,14 +116,19 @@ class BookingService
             $member = Member::lockForUpdate()->find($booking->member_id);
             $course = Course::find($booking->course_id);
 
-            // 退款
-            $member->balance += $course->price;
+            $rawPrice = $booking->getRawOriginal('price_paid');
+            $refundAmount = (float) $rawPrice;
+            if (is_null($rawPrice) || $refundAmount <= 0) {
+                throw new \Exception('预约成交价格缺失或异常，无法退款，请联系管理员处理');
+            }
+
+            $member->balance += $refundAmount;
             $member->save();
 
-            // 记录退款
+            // 记录退款交易
             $member->transactions()->create([
-                'type' => 'recharge',
-                'amount' => $course->price,
+                'type' => 'refund',
+                'amount' => $refundAmount,
                 'description' => "取消预约退款：{$course->name}",
             ]);
 
@@ -131,7 +137,7 @@ class BookingService
 
             Log::info('Booking cancelled', [
                 'booking_id' => $bookingId,
-                'refund_amount' => $course->price,
+                'refund_amount' => $refundAmount,
             ]);
 
             return $booking->fresh(['member', 'course']);

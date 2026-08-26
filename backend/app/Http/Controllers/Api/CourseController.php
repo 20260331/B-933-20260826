@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Services\CourseService;
 use Illuminate\Http\Request;
@@ -145,6 +146,11 @@ class CourseController extends Controller
                 'data' => $course,
                 'message' => '更新成功',
             ]);
+        } catch (BusinessException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 400);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
