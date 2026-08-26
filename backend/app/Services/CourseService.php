@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Exceptions\BusinessException;
 use App\Models\Course;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -73,20 +75,29 @@ class CourseService
      */
     public function updateCourse(int $id, array $data): Course
     {
-        $course = Course::findOrFail($id);
+        return DB::transaction(function () use ($id, $data) {
+            $course = Course::lockForUpdate()->findOrFail($id);
 
-        $course->update([
-            'name' => $data['name'] ?? $course->name,
-            'instructor' => $data['instructor'] ?? $course->instructor,
-            'capacity' => $data['capacity'] ?? $course->capacity,
-            'price' => $data['price'] ?? $course->price,
-            'schedule_time' => $data['schedule_time'] ?? $course->schedule_time,
-            'duration' => $data['duration'] ?? $course->duration,
-        ]);
+            if (isset($data['capacity']) && $data['capacity'] < $course->capacity) {
+                $confirmedCount = $course->getConfirmedBookingsCount();
+                if ($data['capacity'] < $confirmedCount) {
+                    throw new BusinessException("课程已有 {$confirmedCount} 位已确认预约，容量不能低于已确认预约人数");
+                }
+            }
 
-        Log::info('Course updated', ['course_id' => $course->id]);
+            $course->update([
+                'name' => $data['name'] ?? $course->name,
+                'instructor' => $data['instructor'] ?? $course->instructor,
+                'capacity' => $data['capacity'] ?? $course->capacity,
+                'price' => $data['price'] ?? $course->price,
+                'schedule_time' => $data['schedule_time'] ?? $course->schedule_time,
+                'duration' => $data['duration'] ?? $course->duration,
+            ]);
 
-        return $course->fresh();
+            Log::info('Course updated', ['course_id' => $course->id]);
+
+            return $course->fresh();
+        });
     }
 
     /**
