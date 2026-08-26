@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property int $member_id 会员ID
  * @property int $course_id 课程ID
+ * @property float $price 预约成交价格
  * @property string $status 预约状态
  * @property string $booked_at 预约时间
  */
@@ -21,6 +22,7 @@ class Booking extends Model
     protected $fillable = [
         'member_id',
         'course_id',
+        'price',
         'status',
         'booked_at',
     ];
@@ -28,6 +30,7 @@ class Booking extends Model
     protected $casts = [
         'member_id' => 'integer',
         'course_id' => 'integer',
+        'price' => 'decimal:2',
         'booked_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
@@ -47,6 +50,14 @@ class Booking extends Model
     public function course()
     {
         return $this->belongsTo(Course::class);
+    }
+
+    /**
+     * 获取该预约关联的交易记录（消费/退款）
+     */
+    public function transactions()
+    {
+        return $this->hasMany(Transaction::class);
     }
 
     /**

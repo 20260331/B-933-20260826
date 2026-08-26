@@ -39,6 +39,9 @@ Route::prefix('bookings')->group(function () {
     Route::get('/', [BookingController::class, 'index']);
     Route::post('/', [BookingController::class, 'store']);
     Route::get('/member/{memberId}', [BookingController::class, 'getByMember']);
+    // 成交价待人工处理：列表与确认补录后取消（须在 {id} 之前声明）
+    Route::get('/price-reviews', [BookingController::class, 'priceReviews']);
+    Route::post('/{id}/resolve-price', [BookingController::class, 'resolveAndCancel']);
     Route::delete('/{id}', [BookingController::class, 'destroy']);
 });
 

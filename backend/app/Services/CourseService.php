@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Course;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -70,23 +71,36 @@ class CourseService
 
     /**
      * 更新课程
+     *
+     * 使用数据库事务并对课程加锁，防止在校验容量时并发预约导致的竞态。
+     * 若把容量调整为低于当前已确认预约人数，则抛出异常且课程数据保持不变。
      */
     public function updateCourse(int $id, array $data): Course
     {
-        $course = Course::findOrFail($id);
+        return DB::transaction(function () use ($id, $data) {
+            $course = Course::lockForUpdate()->findOrFail($id);
 
-        $course->update([
-            'name' => $data['name'] ?? $course->name,
-            'instructor' => $data['instructor'] ?? $course->instructor,
-            'capacity' => $data['capacity'] ?? $course->capacity,
-            'price' => $data['price'] ?? $course->price,
-            'schedule_time' => $data['schedule_time'] ?? $course->schedule_time,
-            'duration' => $data['duration'] ?? $course->duration,
-        ]);
+            // 容量缩减校验：不得低于已确认预约人数
+            if (array_key_exists('capacity', $data) && $data['capacity'] !== null) {
+                $confirmedCount = $course->getConfirmedBookingsCount();
+                if ((int) $data['capacity'] < $confirmedCount) {
+                    throw new \Exception("课程已有 {$confirmedCount} 个已确认预约，容量不能小于该人数");
+                }
+            }
 
-        Log::info('Course updated', ['course_id' => $course->id]);
+            $course->update([
+                'name' => $data['name'] ?? $course->name,
+                'instructor' => $data['instructor'] ?? $course->instructor,
+                'capacity' => $data['capacity'] ?? $course->capacity,
+                'price' => $data['price'] ?? $course->price,
+                'schedule_time' => $data['schedule_time'] ?? $course->schedule_time,
+                'duration' => $data['duration'] ?? $course->duration,
+            ]);
 
-        return $course->fresh();
+            Log::info('Course updated', ['course_id' => $course->id]);
+
+            return $course->fresh();
+        });
     }
 
     /**

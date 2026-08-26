@@ -149,7 +149,7 @@ class CourseController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => '更新失败：' . $e->getMessage(),
-            ], 500);
+            ], 400);
         }
     }
 
