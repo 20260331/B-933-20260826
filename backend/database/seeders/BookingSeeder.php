@@ -16,6 +16,7 @@ class BookingSeeder extends Seeder
             [
                 'member_id' => 1,
                 'course_id' => 1,
+                'price' => 80.00,
                 'status' => 'confirmed',
                 'booked_at' => now()->subHours(2),
                 'created_at' => now()->subHours(2),
@@ -24,6 +25,7 @@ class BookingSeeder extends Seeder
             [
                 'member_id' => 2,
                 'course_id' => 1,
+                'price' => 80.00,
                 'status' => 'confirmed',
                 'booked_at' => now()->subHours(1),
                 'created_at' => now()->subHours(1),
@@ -32,6 +34,7 @@ class BookingSeeder extends Seeder
             [
                 'member_id' => 3,
                 'course_id' => 2,
+                'price' => 100.00,
                 'status' => 'confirmed',
                 'booked_at' => now()->subMinutes(30),
                 'created_at' => now()->subMinutes(30),
@@ -43,6 +46,7 @@ class BookingSeeder extends Seeder
         DB::table('transactions')->insert([
             [
                 'member_id' => 1,
+                'booking_id' => 1,
                 'type' => 'consume',
                 'amount' => 80.00,
                 'description' => '预约课程：瑜伽基础课',
@@ -51,6 +55,7 @@ class BookingSeeder extends Seeder
             ],
             [
                 'member_id' => 2,
+                'booking_id' => 2,
                 'type' => 'consume',
                 'amount' => 80.00,
                 'description' => '预约课程：瑜伽基础课',
@@ -59,6 +64,7 @@ class BookingSeeder extends Seeder
             ],
             [
                 'member_id' => 3,
+                'booking_id' => 3,
                 'type' => 'consume',
                 'amount' => 100.00,
                 'description' => '预约课程：动感单车',

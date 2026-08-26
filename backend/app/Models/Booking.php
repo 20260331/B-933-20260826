@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property int $member_id 会员ID
  * @property int $course_id 课程ID
+ * @property float $price 成交价格（预约时的课程实际价格）
  * @property string $status 预约状态
  * @property string $booked_at 预约时间
  */
@@ -21,6 +22,7 @@ class Booking extends Model
     protected $fillable = [
         'member_id',
         'course_id',
+        'price',
         'status',
         'booked_at',
     ];
@@ -28,10 +30,22 @@ class Booking extends Model
     protected $casts = [
         'member_id' => 'integer',
         'course_id' => 'integer',
+        'price' => 'decimal:2',
         'booked_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
+
+    /**
+     * 是否已记录可靠的成交价格
+     *
+     * 历史预约（price 为 NULL）成交价无法可靠恢复，
+     * 属于“待人工核实”状态，禁止自动退款。
+     */
+    public function hasDealPrice(): bool
+    {
+        return $this->price !== null;
+    }
 
     /**
      * 获取预约所属的会员

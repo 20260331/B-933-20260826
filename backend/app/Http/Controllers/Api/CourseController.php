@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
 use App\Services\CourseService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -145,7 +148,22 @@ class CourseController extends Controller
                 'data' => $course,
                 'message' => '更新成功',
             ]);
+        } catch (ModelNotFoundException $e) {
+            // 课程不存在
+            return response()->json([
+                'success' => false,
+                'message' => '更新失败：课程不存在',
+            ], 404);
+        } catch (BusinessException $e) {
+            // 业务规则校验失败（如容量低于已确认预约人数）
+            return response()->json([
+                'success' => false,
+                'message' => '更新失败：' . $e->getMessage(),
+            ], 422);
         } catch (\Exception $e) {
+            // 数据库异常等非预期异常，保持原有 500 行为
+            Log::error('Failed to update course', ['course_id' => $id, 'error' => $e->getMessage()]);
+
             return response()->json([
                 'success' => false,
                 'message' => '更新失败：' . $e->getMessage(),
