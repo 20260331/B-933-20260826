@@ -70,30 +70,35 @@ class BookingService
                 throw new \Exception('您已预约过此课程');
             }
 
+            // 成交价格：以预约当下的课程价格为准，后续课程调价不影响本预约
+            $dealPrice = $course->price;
+
             // 扣减余额
-            $member->balance -= $course->price;
+            $member->balance -= $dealPrice;
             $member->save();
 
-            // 记录消费
-            $member->transactions()->create([
-                'type' => 'consume',
-                'amount' => $course->price,
-                'description' => "预约课程：{$course->name}",
-            ]);
-
-            // 创建预约记录
+            // 创建预约记录，保存成交价格快照
             $booking = Booking::create([
                 'member_id' => $memberId,
                 'course_id' => $courseId,
+                'price' => $dealPrice,
                 'status' => 'confirmed',
                 'booked_at' => now(),
+            ]);
+
+            // 记录消费（关联预约，便于审计追溯）
+            $member->transactions()->create([
+                'booking_id' => $booking->id,
+                'type' => 'consume',
+                'amount' => $dealPrice,
+                'description' => "预约课程：{$course->name}",
             ]);
 
             Log::info('Booking created', [
                 'booking_id' => $booking->id,
                 'member_id' => $memberId,
                 'course_id' => $courseId,
-                'price' => $course->price,
+                'price' => $dealPrice,
             ]);
 
             return $booking->load(['member', 'course']);
@@ -102,6 +107,12 @@ class BookingService
 
     /**
      * 取消预约（含退款）
+     *
+     * 退款规则：始终按预约时保存的成交价格（bookings.price 不可变快照）退款，
+     * 课程后续调价不影响历史预约的退款金额；退款单独记录为 refund 交易。
+     *
+     * 历史预约若缺少成交价格（price 为 NULL，成交价待人工核实），
+     * 禁止按课程现价等不可靠金额自动退款，需人工处理。
      */
     public function cancelBooking(int $bookingId): Booking
     {
@@ -112,18 +123,29 @@ class BookingService
                 throw new \Exception('此预约已取消');
             }
 
-            $member = Member::lockForUpdate()->find($booking->member_id);
-            $course = Course::find($booking->course_id);
+            // 成交价缺失（历史遗留数据）：在任何资金变动之前中止，
+            // 事务回滚，余额与交易记录均不受影响，转人工核实处理。
+            if (!$booking->hasDealPrice()) {
+                throw new \Exception('该预约为历史记录，成交价待人工核实，无法自动退款，请联系管理员人工处理');
+            }
 
-            // 退款
-            $member->balance += $course->price;
+            $member = Member::lockForUpdate()->findOrFail($booking->member_id);
+            $course = Course::find($booking->course_id);
+            $courseName = $course ? $course->name : "课程#{$booking->course_id}";
+
+            // 退款金额始终取预约成交价格快照（严格使用该价格，禁止回退到课程现价）
+            $refundAmount = $booking->price;
+
+            // 退款到余额
+            $member->balance += $refundAmount;
             $member->save();
 
-            // 记录退款
+            // 记录退款交易（refund 类型，关联预约）
             $member->transactions()->create([
-                'type' => 'recharge',
-                'amount' => $course->price,
-                'description' => "取消预约退款：{$course->name}",
+                'booking_id' => $booking->id,
+                'type' => 'refund',
+                'amount' => $refundAmount,
+                'description' => "取消预约退款：{$courseName}",
             ]);
 
             // 更新预约状态
@@ -131,7 +153,7 @@ class BookingService
 
             Log::info('Booking cancelled', [
                 'booking_id' => $bookingId,
-                'refund_amount' => $course->price,
+                'refund_amount' => $refundAmount,
             ]);
 
             return $booking->fresh(['member', 'course']);

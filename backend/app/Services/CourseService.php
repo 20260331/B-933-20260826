@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Exceptions\BusinessException;
 use App\Models\Course;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -70,23 +72,44 @@ class CourseService
 
     /**
      * 更新课程
+     *
+     * 业务规则：无论本次更新是缩容、持平还是扩容，都必须先统计已确认预约人数；
+     * 只要新容量（未传 capacity 时为当前容量）低于已确认预约人数就拒绝更新，
+     * 事务回滚，课程名称、价格、容量等所有字段保持不变。
+     * 这同时覆盖历史超卖数据（容量本就小于已确认人数）必须先扩容修正的场景。
      */
     public function updateCourse(int $id, array $data): Course
     {
-        $course = Course::findOrFail($id);
+        return DB::transaction(function () use ($id, $data) {
+            // 锁定课程行，防止与预约下单/并发修改相互干扰
+            $course = Course::lockForUpdate()->findOrFail($id);
 
-        $course->update([
-            'name' => $data['name'] ?? $course->name,
-            'instructor' => $data['instructor'] ?? $course->instructor,
-            'capacity' => $data['capacity'] ?? $course->capacity,
-            'price' => $data['price'] ?? $course->price,
-            'schedule_time' => $data['schedule_time'] ?? $course->schedule_time,
-            'duration' => $data['duration'] ?? $course->duration,
-        ]);
+            $newCapacity = isset($data['capacity']) ? (int) $data['capacity'] : (int) $course->capacity;
 
-        Log::info('Course updated', ['course_id' => $course->id]);
+            // 无条件统计已确认预约人数（持课程行锁，与预约下单互斥）
+            $confirmedCount = $course->bookings()->where('status', 'confirmed')->count();
 
-        return $course->fresh();
+            if ($newCapacity < $confirmedCount) {
+                throw new BusinessException("课程已有 {$confirmedCount} 个已确认预约，容量不能低于已确认预约人数");
+            }
+
+            $course->update([
+                'name' => $data['name'] ?? $course->name,
+                'instructor' => $data['instructor'] ?? $course->instructor,
+                'capacity' => $newCapacity,
+                'price' => $data['price'] ?? $course->price,
+                'schedule_time' => $data['schedule_time'] ?? $course->schedule_time,
+                'duration' => $data['duration'] ?? $course->duration,
+            ]);
+
+            Log::info('Course updated', [
+                'course_id' => $course->id,
+                'new_capacity' => $newCapacity,
+                'confirmed_count' => $confirmedCount,
+            ]);
+
+            return $course->fresh();
+        });
     }
 
     /**

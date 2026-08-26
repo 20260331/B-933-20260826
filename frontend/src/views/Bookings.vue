@@ -14,6 +14,7 @@
             <tr>
               <th class="px-4 py-3 text-left text-sm font-semibold text-gray-900">会员姓名</th>
               <th class="px-4 py-3 text-left text-sm font-semibold text-gray-900">课程名称</th>
+              <th class="px-4 py-3 text-left text-sm font-semibold text-gray-900">成交价</th>
               <th class="px-4 py-3 text-left text-sm font-semibold text-gray-900">预约时间</th>
               <th class="px-4 py-3 text-left text-sm font-semibold text-gray-900">状态</th>
               <th class="px-4 py-3 text-left text-sm font-semibold text-gray-900">操作</th>
@@ -23,6 +24,10 @@
             <tr v-for="booking in bookings" :key="booking.id" class="hover:bg-gray-50">
               <td class="px-4 py-3">{{ booking.member?.name }}</td>
               <td class="px-4 py-3">{{ booking.course?.name }}</td>
+              <td class="px-4 py-3">
+                <span v-if="booking.price != null">¥{{ booking.price }}</span>
+                <span v-else class="text-gray-400">待核实</span>
+              </td>
               <td class="px-4 py-3">{{ formatDate(booking.booked_at) }}</td>
               <td class="px-4 py-3">
                 <span :class="[
