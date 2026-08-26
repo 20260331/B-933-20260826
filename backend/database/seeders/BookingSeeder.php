@@ -12,11 +12,15 @@ class BookingSeeder extends Seeder
      */
     public function run(): void
     {
+        // 成交价格必须与对应课程当前价格一致（bookings.price 为非空字段）
+        $coursePrices = DB::table('courses')->pluck('price', 'id');
+
         DB::table('bookings')->insert([
             [
                 'member_id' => 1,
                 'course_id' => 1,
                 'status' => 'confirmed',
+                'price' => $coursePrices[1],
                 'booked_at' => now()->subHours(2),
                 'created_at' => now()->subHours(2),
                 'updated_at' => now()->subHours(2),
@@ -25,6 +29,7 @@ class BookingSeeder extends Seeder
                 'member_id' => 2,
                 'course_id' => 1,
                 'status' => 'confirmed',
+                'price' => $coursePrices[1],
                 'booked_at' => now()->subHours(1),
                 'created_at' => now()->subHours(1),
                 'updated_at' => now()->subHours(1),
@@ -33,6 +38,7 @@ class BookingSeeder extends Seeder
                 'member_id' => 3,
                 'course_id' => 2,
                 'status' => 'confirmed',
+                'price' => $coursePrices[2],
                 'booked_at' => now()->subMinutes(30),
                 'created_at' => now()->subMinutes(30),
                 'updated_at' => now()->subMinutes(30),
