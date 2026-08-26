@@ -1,0 +1,60 @@
+services:
+  # MySQL 数据库
+  db:
+    image: mysql:8.0
+    container_name: gym_db
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: gym_system
+      MYSQL_USER: gym_user
+      MYSQL_PASSWORD: gym_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - gym_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Laravel 后端
+  backend:
+    build: ./backend
+    container_name: gym_backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: gym_system
+      DB_USERNAME: root
+      DB_PASSWORD: root123
+    ports:
+      - "8000:80"
+    networks:
+      - gym_network
+    command: >
+      sh -c "chmod +x /var/www/html/docker/entrypoint.sh &&
+             /var/www/html/docker/entrypoint.sh &&
+             /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf"
+
+  # Vue 前端
+  frontend:
+    build: ./frontend
+    container_name: gym_frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+    networks:
+      - gym_network
+
+networks:
+  gym_network:
+    driver: bridge
+
+volumes:
+  mysql_data:
